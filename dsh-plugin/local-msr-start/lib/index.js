@@ -15,6 +15,7 @@ const SUMMARY = join(REPO, 'scripts/local/points-summary.sh')
 const HEALTH = join(REPO, 'scripts/local/health-json.sh')
 const ACCOUNTS = join(REPO, 'scripts/local/accounts-list.sh')
 const PARALLEL_SET = join(REPO, 'scripts/local/parallel-set.sh')
+const BALANCES = join(REPO, 'scripts/local/balances-all.sh')
 
 const STATUS = { done: ['已完成', 'good'], running: ['运行中', 'info'], pending: ['未开始', 'muted'] }
 const CAT = { search: '搜索', checkin: '签到', read: '阅读', other: '其他' }
@@ -37,6 +38,16 @@ function readAccounts() {
     return JSON.parse(out.trim())
   } catch {
     return []
+  }
+}
+
+// 所有账号最近一次记录的余额（按账号编号），不受当天是否跑过影响
+function readAllBalances() {
+  try {
+    const out = execFileSync('bash', [BALANCES], { encoding: 'utf8', timeout: 10000 })
+    return JSON.parse(out.trim())
+  } catch {
+    return {}
   }
 }
 
@@ -63,8 +74,11 @@ function readPoints() {
 
     const num = (a, k) => (a ? a[k] || 0 : 0)
     const a0 = as[0] || {}, a1 = as[1] || {}
-    const totalToday = num(a0, 'today') + num(a1, 'today')
-    const totalBal = num(a0, 'now') + num(a1, 'now')
+    // 总余额取所有账号「最近一次记录余额」，不因当天没跑就漏掉账号
+    const allBal = readAllBalances()
+    const totalBal = Object.values(allBal).reduce((t, v) => t + (Number(v) || 0), 0)
+    // 今日新增遍历当天所有账号（当天没跑的账号不产生新增）
+    const totalToday = as.reduce((t, a) => t + num(a, 'today'), 0)
 
     // 最近明细表格行
     const rows = []
@@ -103,8 +117,8 @@ function readPoints() {
       risk1 = rk(a1.account)
     } catch { /* 汇总读取失败不影响主面板 */ }
 
-    const kv = (a) => [
-      ['当前余额', fmt(num(a, 'now'))],
+    const kv = (a, idx) => [
+      ['当前余额', fmt(allBal[idx] || num(a, 'now'))],
       ['今日新增', fmt(num(a, 'today'))],
       ['搜索得分', fmt(num(a, 'search'))],
       ['阅读得分', fmt(num(a, 'read'))],
@@ -142,8 +156,8 @@ function readPoints() {
       totalBal: fmt(totalBal),
       a0name: nz(a0.account),
       a1name: nz(a1.account),
-      a0kv: kv(a0),
-      a1kv: kv(a1),
+      a0kv: kv(a0, '1'),
+      a1kv: kv(a1, '2'),
       a0state: (STATUS[a0.status] || ['—', 'muted'])[0],
       a1state: (STATUS[a1.status] || ['—', 'muted'])[0],
       a0tone: (STATUS[a0.status] || ['—', 'muted'])[1],
