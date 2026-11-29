@@ -92,13 +92,11 @@ function readPoints() {
         const ds = (s.days || []).filter((x) => x.account === acct)
         const sum = (k) => ds.reduce((t, x) => t + (x[k] || 0), 0)
         return [
-          ['检测次数', String(sum('checks'))],
           ['疑似受限', String(sum('restricted'))],
           ['bot 标记', String(sum('bot'))],
           ['活动折叠', String(sum('fold'))],
           ['用户警告', String(sum('warn'))],
           ['登录/验证', String(sum('login'))],
-          ['错误数', String(sum('errors'))],
         ]
       }
       risk0 = rk(a0.account)
