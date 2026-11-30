@@ -21,7 +21,8 @@ export default class BrowserFunc {
 
     private rewardsDeploymentId = ''
 
-    private useFlyoutDashboardFallback = false
+    // 主接口偶发 RST 时临时降级到 flyout，冷却后自动重试主接口（不再永久降级）
+    private flyoutFallbackUntil = 0
 
     private botMetricsLoggedPlatforms = new Set<string>()
 
@@ -37,7 +38,12 @@ export default class BrowserFunc {
         delete fingerprintHeaders['Cookie']
         delete fingerprintHeaders['cookie']
 
-        if (!this.useFlyoutDashboardFallback) {
+        const now = Date.now()
+        const inFallback = now < this.flyoutFallbackUntil
+
+        // 注意：不在降级期间复用 lastGoodDashboard，因为多账号串行时它可能是
+        // 上一个账号的快照，复用会串号。降级只改 flyout，冷却后自动重试主接口。
+        if (!inFallback) {
             let primaryError: unknown
 
             for (let attempt = 1; attempt <= 2; attempt++) {
@@ -59,6 +65,8 @@ export default class BrowserFunc {
                     if (response.data?.dashboard) {
                         this.logBotDetectionMetrics(response.data)
                         this.lastGoodDashboard = response.data
+                        // 主接口恢复：立即解除降级，后续都用完整数据
+                        this.flyoutFallbackUntil = 0
                         return response.data
                     }
                     throw new Error('Dashboard data missing from API response')
@@ -75,11 +83,12 @@ export default class BrowserFunc {
                 }
             }
 
-            this.useFlyoutDashboardFallback = true
+            // 偶发 RST：只降级 3 分钟，冷却后自动重试主接口（不再永久降级）
+            this.flyoutFallbackUntil = Date.now() + 3 * 60 * 1000
             this.bot.logger.warn(
                 this.bot.isMobile,
                 'GET-DASHBOARD-DATA',
-                `重试后主接口仍不可用，改用 Bing flyout 兜底 | 信息=${this.errorMessage(primaryError)}`
+                `主接口连续两次不可用，临时降级 flyout 3 分钟（冷却后自动重试） | 信息=${this.errorMessage(primaryError)}`
             )
         }
 
