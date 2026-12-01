@@ -20,6 +20,16 @@ const BALANCES = join(REPO, 'scripts/local/balances-all.sh')
 const STATUS = { done: ['已完成', 'good'], running: ['运行中', 'info'], pending: ['未开始', 'muted'] }
 const CAT = { search: '搜索', checkin: '签到', read: '阅读', other: '其他' }
 
+// 流程跑完 ≠ 积分拿全：网络超时会让搜索=0 且报错，但流程仍写 ACCOUNT-END。
+// 显示层据此标注「完成·有遗漏」，避免把拿分失败误显示为全部完成。
+function accountState(a) {
+  const base = STATUS[a.status] || ['—', 'muted']
+  const errs = Number(a.errors) || 0
+  const search = Number(a.search) || 0
+  if (a.status === 'done' && errs > 0 && search === 0) return ['完成·有遗漏', 'warn']
+  return base
+}
+
 function readHealth() {
   try {
     const out = execFileSync('bash', [HEALTH], {
@@ -125,7 +135,7 @@ function readPoints() {
       ['签到得分', fmt(num(a, 'checkin'))],
       ['其他得分', fmt(num(a, 'other'))],
       ['错误数', fmt(num(a, 'errors'))],
-      ['状态', (STATUS[a.status] || ['—', 'muted'])[0]],
+      ['状态', accountState(a)[0]],
       ['最后活动', nz(a.lastTs)],
     ]
 
@@ -158,10 +168,10 @@ function readPoints() {
       a1name: nz(a1.account),
       a0kv: kv(a0, '1'),
       a1kv: kv(a1, '2'),
-      a0state: (STATUS[a0.status] || ['—', 'muted'])[0],
-      a1state: (STATUS[a1.status] || ['—', 'muted'])[0],
-      a0tone: (STATUS[a0.status] || ['—', 'muted'])[1],
-      a1tone: (STATUS[a1.status] || ['—', 'muted'])[1],
+      a0state: accountState(a0)[0],
+      a1state: accountState(a1)[0],
+      a0tone: accountState(a0)[1],
+      a1tone: accountState(a1)[1],
       rows,
       dayRows, monthRows, risk0, risk1,
       health: h,
