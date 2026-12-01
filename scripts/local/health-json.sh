@@ -6,7 +6,7 @@ export TZ="Asia/Shanghai"
 PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DAY="$(date +%F)"
 LOG="$PROJECT/logs/cron-$DAY.log"
-NOW_H="$(date +%H)"
+NOW_H="$((10#$(date +%H)))"   # 去前导 0，避免 printf %d 把 08/09 当八进制报错
 
 # 是否正在运行（node ./dist/index.js 实例）
 running=0
