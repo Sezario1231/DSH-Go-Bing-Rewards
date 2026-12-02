@@ -8,7 +8,7 @@ export const name = 'local-msr-start'
 // 从本插件文件位置推导仓库根目录，避免硬编码绝对路径：
 // <repo>/dsh-plugin/local-msr-start/lib/index.js -> repo = 上溯三级
 const REPO = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))))
-const START = join(REPO, 'scripts/local/start.sh')
+const START_FORCE = join(REPO, 'scripts/local/start-force.sh')
 const STOP = join(REPO, 'scripts/local/stop-scheduler.sh')
 const POINTS = join(REPO, 'scripts/local/points-json.sh')
 const SUMMARY = join(REPO, 'scripts/local/points-summary.sh')
@@ -198,7 +198,7 @@ export function apply(ctx) {
     ctx.dshGo.on('start-rewards', (scope, event) => {
       const zh = !String(event?.locale || '').startsWith('en')
       try {
-        const out = execFileSync('bash', [START], {
+        const out = execFileSync('bash', [START_FORCE], {
           encoding: 'utf8', timeout: 15000,
           env: { ...process.env, TZ: 'Asia/Shanghai' },
         })
@@ -333,7 +333,7 @@ export function apply(ctx) {
         refresh: () => ({ refresh: true, toast: '已刷新' }),
         start: () => {
           try {
-            const out = execFileSync('bash', [START], { encoding: 'utf8', timeout: 15000 })
+            const out = execFileSync('bash', [START_FORCE], { encoding: 'utf8', timeout: 15000 })
             return { refresh: true, toast: (out || '').trim().slice(0, 60) || '已启动积分' }
           } catch {
             return { refresh: true, toast: '启动失败，请查看日志' }
