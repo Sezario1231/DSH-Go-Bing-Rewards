@@ -16,6 +16,7 @@ const HEALTH = join(REPO, 'scripts/local/health-json.sh')
 const ACCOUNTS = join(REPO, 'scripts/local/accounts-list.sh')
 const PARALLEL_SET = join(REPO, 'scripts/local/parallel-set.sh')
 const BALANCES = join(REPO, 'scripts/local/balances-all.sh')
+const LOGS_TAIL = join(REPO, 'scripts/local/logs-tail.sh')
 
 const STATUS = { done: ['已完成', 'good'], running: ['运行中', 'info'], pending: ['未开始', 'muted'] }
 const CAT = { search: '搜索', checkin: '签到', read: '阅读', other: '其他' }
@@ -58,6 +59,19 @@ function readAllBalances() {
     return JSON.parse(out.trim())
   } catch {
     return {}
+  }
+}
+
+// 最近实时日志（脱敏），供面板「实时日志」分组显示
+function readLogs() {
+  try {
+    const out = execFileSync('bash', [LOGS_TAIL, '30'], {
+      encoding: 'utf8', timeout: 10000,
+      env: { ...process.env, TZ: 'Asia/Shanghai' },
+    })
+    return JSON.parse(out.trim())
+  } catch {
+    return { sourceDate: '', updated: '', lines: [] }
   }
 }
 
@@ -301,6 +315,14 @@ export function apply(ctx) {
                 ] },
                 { type: 'text', text: zh ? '建议并行不超过 3、账号总数不超过 6' : 'Recommended: parallel ≤ 3, accounts ≤ 6', style: { size: 'caption' }, tone: 'muted' },
               ] },
+              { label: zh ? '实时日志' : 'Live log', children: [
+                { type: 'text', text: { $: 'data.logMeta' }, style: { size: 'caption' }, tone: 'muted' },
+                { type: 'text', text: { $: 'data.logText' }, style: { size: 'caption' } },
+                { type: 'actions', items: [
+                  { label: zh ? '复制日志' : 'Copy log', action: 'copy-logs', args: { lines: { $: 'data.logLines' } }, icon: 'copy' },
+                  { label: zh ? '立即刷新' : 'Refresh', action: 'refresh', icon: 'refresh' },
+                ] },
+              ] },
               { label: zh ? '运行状态' : 'Status', children: [
                 { type: 'text', text: { $: 'data.updated' }, style: { size: 'caption' }, tone: 'muted' },
                 { type: 'actions', items: [{ label: zh ? '立即刷新' : 'Refresh', action: 'refresh', icon: 'refresh' }] },
@@ -312,6 +334,11 @@ export function apply(ctx) {
       data: (scope, emit, caps) => {
         const tick = () => {
           const d = readPoints()
+          // 实时日志（脱敏、每15秒随面板刷新）
+          const lg = readLogs()
+          d.logText = (lg.lines || []).join('\n') || '暂无日志'
+          d.logMeta = `${lg.sourceDate || '—'} · ${lg.updated || ''}`
+          d.logLines = lg.lines || []
           d.accountTable = (d.accounts || []).filter((a) => a.active).map((a) => [
             a.index,
             a.email || '—',
@@ -346,6 +373,12 @@ export function apply(ctx) {
           } catch {
             return { refresh: true, toast: '停止失败，请手动检查' }
           }
+        },
+        'copy-logs': (_scope, event) => {
+          const lines = (event?.value?.lines) || []
+          const text = Array.isArray(lines) && lines.length ? lines.join('\n') : ''
+          if (!text) return { toast: '暂无日志' }
+          return { insert: text, toast: '日志已填入输入框，可长按复制' }
         },
         'set-parallel': (_scope, event) => {
           const n = Number(event?.value?.n ?? event?.args?.n ?? 1)
